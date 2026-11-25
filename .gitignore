@@ -41,6 +41,5 @@ data/*
 data/synthetic/*
 !data/synthetic/.gitkeep
 
-# KoSIT validator downloads (fetched by Docker)
-validator/*.jar
-validator/configuration/
+# KoSIT validator, config, samples and reports (local only)
+validator/
