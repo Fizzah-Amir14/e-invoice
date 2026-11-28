@@ -16,7 +16,10 @@ dependencies = [
     "Faker",
     "Jinja2",
     "lxml",
-    "playwright"
+    "playwright",
+    "google-genai",
+    "groq",
+    "python-dotenv"
 ]
 
 [project.optional-dependencies]
