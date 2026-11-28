@@ -22,8 +22,12 @@ def test_layout_shows_key_fields(layout, tmp_path):
         browser.close()
 
     with pdfplumber.open(pdf) as doc:
+        n_pages = len(doc.pages)
         text = "\n".join(page.extract_text() or "" for page in doc.pages)
 
     for value in [inv.number, inv.buyer_reference, inv.seller.vat_id,
                   inv.seller.name, inv.buyer.name, eur(inv.totals.total_with_vat)]:
         assert value in text, f"{layout}: '{value}' missing from PDF text"
+
+    if len(inv.lines) <= 5:
+        assert n_pages == 1, f"{layout}: short invoice spilled onto {n_pages} pages"

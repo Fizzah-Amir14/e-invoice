@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-UNIT_LABELS = {"H87": "Stk.", "C62": "pausch.", "HUR": "Std.", "DAY": "Tag(e)"}
+UNIT_LABELS = {"H87": "Stk.", "C62": "Einh.", "HUR": "Std.", "DAY": "Tag(e)"}
 
 
 def eur(value: Decimal) -> str:
