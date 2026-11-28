@@ -16,7 +16,7 @@ dependencies = [
     "Faker",
     "Jinja2",
     "lxml",
-    "weasyprint"
+    "playwright"
 ]
 
 [project.optional-dependencies]
