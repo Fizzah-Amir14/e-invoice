@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><style>
+body{font-family:"Segoe UI",Helvetica,sans-serif;font-size:9.5pt;color:#1f2933;margin:0;display:flex}
+.side{width:150px;background:#1e3a5f;color:#fff;padding:18px 14px;font-size:8pt;min-height:100vh}
+.side b{display:block;margin-top:12px;color:#9fc3e7}
+main{flex:1;padding:0 0 0 24px}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.title{font-size:26pt;color:#1e3a5f;font-weight:300}
+.seller{text-align:right}
+.box{background:#f1f5f9;padding:10px;margin:18px 0;width:55%}
+table{width:100%;border-collapse:collapse}
+th{background:#1e3a5f;color:#fff;padding:6px;text-align:left;font-weight:500}
+td{padding:6px;border-bottom:1px solid #e2e8f0}
+.r{text-align:right}
+.sum{width:50%;margin:14px 0 0 auto}
+.sum td{border:none;padding:3px 6px}
+.due td{background:#1e3a5f;color:#fff;font-weight:bold}
+</style></head><body>
+<div class="side">
+  <b>Rechnung Nr.</b>{{ inv.number }}
+  <b>Datum</b>{{ inv.issue_date|de_date }}
+  {% if inv.due_date %}<b>Zahlungsziel</b>{{ inv.due_date|de_date }}{% endif %}
+  <b>Referenz</b>{{ inv.buyer_reference }}
+  <b>Bank</b>IBAN {{ inv.iban|iban }}
+  <b>Kontakt</b>{{ inv.seller.contact.name }}<br>{{ inv.seller.contact.phone }}<br>{{ inv.seller.contact.email }}
+</div>
+<main>
+  <div class="top">
+    <div class="title">RECHNUNG</div>
+    <div class="seller"><strong>{{ inv.seller.name }}</strong><br>{{ inv.seller.address.street }}<br>
+      {{ inv.seller.address.post_code }} {{ inv.seller.address.city }}<br>Steuer-ID: {{ inv.seller.vat_id }}<br>{{ inv.seller.electronic_address }}</div>
+  </div>
+  <div class="box"><strong>Rechnungsempfänger</strong><br>{{ inv.buyer.name }}<br>{{ inv.buyer.address.street or "" }}<br>
+    {{ inv.buyer.address.post_code }} {{ inv.buyer.address.city }}<br>{{ inv.buyer.electronic_address }}
+    {% if inv.buyer.vat_id %}<br>USt-ID: {{ inv.buyer.vat_id }}{% endif %}</div>
+  <table>
+    <thead><tr><th>#</th><th>Leistung</th><th class="r">Menge</th><th class="r">Preis</th><th class="r">MwSt.</th><th class="r">Betrag</th></tr></thead>
+    <tbody>{% for l in inv.lines %}
+      <tr><td>{{ l.line_id }}</td><td>{{ l.item_name }}</td><td class="r">{{ l.quantity|qty }} {{ l.unit_code|unit }}</td>
+      <td class="r">{{ l.net_price|eur }}</td><td class="r">{{ l.vat_rate|qty }}%</td><td class="r">{{ l.line_net_amount|eur }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <table class="sum">
+    <tr><td>Nettobetrag</td><td class="r">{{ inv.totals.total_without_vat|eur }} EUR</td></tr>
+    {% for v in inv.vat_breakdown %}<tr><td>MwSt. {{ v.rate|qty }}% ({{ v.taxable_amount|eur }})</td><td class="r">{{ v.tax_amount|eur }} EUR</td></tr>{% endfor %}
+    <tr class="due"><td>Rechnungsbetrag</td><td class="r">{{ inv.totals.total_with_vat|eur }} EUR</td></tr>
+  </table>
+  {% if inv.payment_terms %}<p>Zahlungsbedingungen: {{ inv.payment_terms }}</p>{% endif %}
+</main>
+</body></html>

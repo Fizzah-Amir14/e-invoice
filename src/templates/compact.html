@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><style>
+body{font-family:"Courier New",monospace;font-size:8.5pt;color:#000;margin:0}
+.head{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;border:1px solid #000;padding:6px}
+.head div{line-height:1.35}
+h2{font-size:11pt;margin:10px 0 4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #000;padding:2px 4px}
+th{background:#eee;text-align:left}
+.r{text-align:right}
+.tot{width:45%;margin:6px 0 0 auto}
+</style></head><body>
+<div class="head">
+  <div><b>{{ inv.seller.name }}</b><br>{{ inv.seller.address.street }}<br>{{ inv.seller.address.post_code }} {{ inv.seller.address.city }}</div>
+  <div>UStIdNr {{ inv.seller.vat_id }}<br>{{ inv.seller.electronic_address }}<br>IBAN {{ inv.iban }}</div>
+  <div>Bearb.: {{ inv.seller.contact.name }}<br>{{ inv.seller.contact.phone }}<br>{{ inv.seller.contact.email }}</div>
+</div>
+<h2>RECHNUNG</h2>
+<div class="grid">
+  <div>An: {{ inv.buyer.name }}, {{ inv.buyer.address.street or "" }}, {{ inv.buyer.address.post_code }} {{ inv.buyer.address.city }}<br>
+    eRechnung an: {{ inv.buyer.electronic_address }}{% if inv.buyer.vat_id %}<br>Kd.-UStIdNr {{ inv.buyer.vat_id }}{% endif %}</div>
+  <div>Beleg-Nr.: {{ inv.number }}<br>Belegdatum: {{ inv.issue_date|de_date }}<br>
+    {% if inv.due_date %}Zahlbar bis: {{ inv.due_date|de_date }}<br>{% endif %}Kunden-Ref.: {{ inv.buyer_reference }}</div>
+</div>
+<table>
+  <thead><tr><th>Nr</th><th>Artikel</th><th class="r">Anz.</th><th>ME</th><th class="r">E-Preis</th><th class="r">St.%</th><th class="r">Betrag</th></tr></thead>
+  <tbody>{% for l in inv.lines %}
+    <tr><td>{{ l.line_id }}</td><td>{{ l.item_name }}</td><td class="r">{{ l.quantity|qty }}</td><td>{{ l.unit_code|unit }}</td>
+    <td class="r">{{ l.net_price|eur }}</td><td class="r">{{ l.vat_rate|qty }}</td><td class="r">{{ l.line_net_amount|eur }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<table class="tot">
+  <tr><td>Zwischensumme</td><td class="r">{{ inv.totals.total_without_vat|eur }}</td></tr>
+  {% for v in inv.vat_breakdown %}<tr><td>Umsatzsteuer {{ v.rate|qty }}% auf {{ v.taxable_amount|eur }}</td><td class="r">{{ v.tax_amount|eur }}</td></tr>{% endfor %}
+  <tr><td><b>Zu zahlen (EUR)</b></td><td class="r"><b>{{ inv.totals.total_with_vat|eur }}</b></td></tr>
+</table>
+{% if inv.payment_terms %}<p>{{ inv.payment_terms }}</p>{% endif %}
+</body></html>
