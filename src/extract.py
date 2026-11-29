@@ -112,13 +112,15 @@ def cache_path(model: str, example_id: str, text_method: str = "pdfplumber") -> 
     return CACHE_DIR / version_tag(text_method) / model.replace("/", "_") / f"{example_id}.json"
 
 
-def extract(example: Example, model: str) -> Result:
-    cache = cache_path(model, example.id, example.text_method)
+def extract_from_text(text: str, model: str, cache_key: str,
+                      text_method: str = "pdfplumber") -> Result:
+    """Run the LLM on invoice text. cache_key identifies the document."""
+    cache = cache_path(model, cache_key, text_method)
     if cache.exists():
         return Result(**json.loads(cache.read_text(encoding="utf-8")))
 
     system = SYSTEM_PROMPT.format(schema=compact_schema())
-    user = f"Invoice text:\n\n{example.text}"
+    user = f"Invoice text:\n\n{text}"
 
     for attempt in range(len(RETRY_WAITS) + 1):
         try:
@@ -130,7 +132,7 @@ def extract(example: Example, model: str) -> Result:
             if attempt == len(RETRY_WAITS):
                 raise
             wait = RETRY_WAITS[attempt]
-            print(f"  {example.id}: {type(e).__name__}, retrying in {wait}s")
+            print(f"  {cache_key}: {type(e).__name__}, retrying in {wait}s")
             time.sleep(wait)
 
     data, error = None, None
@@ -139,10 +141,15 @@ def extract(example: Example, model: str) -> Result:
     except (json.JSONDecodeError, TypeError) as e:
         error = f"invalid JSON: {e}"
 
-    result = Result(example.id, model, raw, data, error, tokens_in, tokens_out, round(latency, 2))
+    result = Result(cache_key, model, raw, data, error, tokens_in, tokens_out, round(latency, 2))
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(asdict(result), ensure_ascii=False, indent=2), encoding="utf-8")
     return result
+
+
+def extract(example: Example, model: str) -> Result:
+    """Evaluation entry point: same as extract_from_text, keyed by example id."""
+    return extract_from_text(example.text, model, example.id, example.text_method)
 
 
 def main() -> None:
@@ -153,7 +160,7 @@ def main() -> None:
     parser.add_argument("--text", choices=["pdfplumber", "pymupdf"], default="pdfplumber")
     args = parser.parse_args()
 
-    examples = load_examples()[: args.limit]
+    examples = load_examples(method=args.text)[: args.limit]
     valid, failed_api, tokens, latencies = 0, 0, 0, []
 
     for ex in examples:
