@@ -103,12 +103,17 @@ def call_llm(model: str, system: str, user: str) -> tuple[str, int, int]:
     return resp.choices[0].message.content, resp.usage.prompt_tokens, resp.usage.completion_tokens
 
 
-def cache_path(model: str, example_id: str) -> Path:
-    return CACHE_DIR / PROMPT_VERSION / model.replace("/", "_") / f"{example_id}.json"
+def version_tag(text_method: str) -> str:
+    """pdfplumber keeps the plain prompt version, so existing caches stay valid."""
+    return PROMPT_VERSION if text_method == "pdfplumber" else f"{PROMPT_VERSION}-{text_method}"
+
+
+def cache_path(model: str, example_id: str, text_method: str = "pdfplumber") -> Path:
+    return CACHE_DIR / version_tag(text_method) / model.replace("/", "_") / f"{example_id}.json"
 
 
 def extract(example: Example, model: str) -> Result:
-    cache = cache_path(model, example.id)
+    cache = cache_path(model, example.id, example.text_method)
     if cache.exists():
         return Result(**json.loads(cache.read_text(encoding="utf-8")))
 
@@ -145,6 +150,7 @@ def main() -> None:
     parser.add_argument("--model", required=True)
     parser.add_argument("--limit", type=int, default=3)
     parser.add_argument("--show-errors", action="store_true")
+    parser.add_argument("--text", choices=["pdfplumber", "pymupdf"], default="pdfplumber")
     args = parser.parse_args()
 
     examples = load_examples()[: args.limit]

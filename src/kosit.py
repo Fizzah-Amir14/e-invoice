@@ -36,7 +36,8 @@ def _parse_report(xml_file: Path, report: Path, log: str = "") -> ValidationResu
     for fa in tree.xpath("//*[local-name()='failed-assert']"):      # business rules
         text = " ".join("".join(fa.xpath(".//*[local-name()='text']//text()")).split())
         msg = f"[{fa.get('id', '?')}] {text}"
-        (warnings if fa.get("flag") == "warning" else errors).append(msg)
+        is_error = fa.get("flag") in ("fatal", "error")
+        (errors if is_error else warnings).append(msg)
 
     for m in tree.xpath("//*[local-name()='message']"):             # XML schema errors
         text = " ".join("".join(m.itertext()).split())

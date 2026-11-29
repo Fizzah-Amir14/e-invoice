@@ -40,3 +40,10 @@ def test_loader_returns_matching_pairs(tmp_path):
         assert e.text.strip(), f"{e.id}: empty text"
         assert e.truth.number in e.text
         assert eur(e.truth.totals.total_with_vat) in e.text
+        
+def test_pymupdf_text_contains_key_values(tmp_path):
+    _build_dataset(tmp_path)
+    examples = load_examples(tmp_path, method="pymupdf")
+    for e in examples:
+        assert e.text_method == "pymupdf"
+        assert e.truth.number in e.text
