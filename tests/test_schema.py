@@ -64,3 +64,9 @@ def test_wrong_vat_amount_is_rejected():
     data["vat_breakdown"][0]["tax_amount"] = "50.00"
     with pytest.raises(ValidationError, match="VAT"):
         Invoice.model_validate(data)
+        
+def test_empty_post_code_is_rejected():
+    data = valid_invoice()
+    data["buyer"]["address"]["post_code"] = ""
+    with pytest.raises(ValidationError, match="post_code"):
+        Invoice.model_validate(data)

@@ -1,6 +1,6 @@
-"""LLM extraction: invoice text -> JSON, cached per model.
+"""LLM extraction: invoice text -> JSON, cached per prompt version and model.
 
-Usage:  python -m src.extract --model gemini-3.8-flash --limit 3
+Usage:  python -m src.extract --model gemini-3.8-flash --limit 3 --show-errors
 """
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ from src.schema import Invoice
 load_dotenv()
 
 CACHE_DIR = Path("data/cache")
+PROMPT_VERSION = "v3"     # bump whenever the prompt or model settings change
+MAX_OUTPUT_TOKENS = 4096
+RETRY_WAITS = [30, 60, 120]   # seconds; for 429 / 503 errors
 
 SYSTEM_PROMPT = """You extract data from German invoices.
 Return one JSON object that follows the JSON schema below.
@@ -81,40 +84,48 @@ def call_llm(model: str, system: str, user: str) -> tuple[str, int, int]:
                 system_instruction=system,
                 response_mime_type="application/json",
                 temperature=0,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
             ),
         )
         usage = resp.usage_metadata
         return resp.text, usage.prompt_token_count or 0, usage.candidates_token_count or 0
 
+    extra = {"reasoning_effort": "low"} if model.startswith("openai/gpt-oss") else {}
     resp = _groq_client().chat.completions.create(
         model=model,
         temperature=0,
+        max_completion_tokens=MAX_OUTPUT_TOKENS,
         response_format={"type": "json_object"},
         messages=[{"role": "system", "content": system},
                   {"role": "user", "content": user}],
+        **extra,
     )
     return resp.choices[0].message.content, resp.usage.prompt_tokens, resp.usage.completion_tokens
 
 
-def extract(example: Example, model: str, retries: int = 3) -> Result:
-    cache = CACHE_DIR / model.replace("/", "_") / f"{example.id}.json"
+def cache_path(model: str, example_id: str) -> Path:
+    return CACHE_DIR / PROMPT_VERSION / model.replace("/", "_") / f"{example_id}.json"
+
+
+def extract(example: Example, model: str) -> Result:
+    cache = cache_path(model, example.id)
     if cache.exists():
         return Result(**json.loads(cache.read_text(encoding="utf-8")))
 
     system = SYSTEM_PROMPT.format(schema=compact_schema())
     user = f"Invoice text:\n\n{example.text}"
 
-    for attempt in range(retries):
+    for attempt in range(len(RETRY_WAITS) + 1):
         try:
             start = time.perf_counter()
             raw, tokens_in, tokens_out = call_llm(model, system, user)
             latency = time.perf_counter() - start
             break
-        except Exception as e:                      # rate limits, timeouts
-            if attempt == retries - 1:
+        except Exception as e:                      # rate limits, overload, timeouts
+            if attempt == len(RETRY_WAITS):
                 raise
-            wait = 20 * (attempt + 1)
-            print(f"  {type(e).__name__}: retrying in {wait}s")
+            wait = RETRY_WAITS[attempt]
+            print(f"  {example.id}: {type(e).__name__}, retrying in {wait}s")
             time.sleep(wait)
 
     data, error = None, None
@@ -133,12 +144,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True)
     parser.add_argument("--limit", type=int, default=3)
+    parser.add_argument("--show-errors", action="store_true")
     args = parser.parse_args()
 
     examples = load_examples()[: args.limit]
-    valid, tokens, latencies = 0, 0, []
+    valid, failed_api, tokens, latencies = 0, 0, 0, []
+
     for ex in examples:
-        r = extract(ex, args.model)
+        try:
+            r = extract(ex, args.model)
+        except Exception as e:
+            failed_api += 1
+            print(f"{ex.id} [{ex.layout}]  API FAILED  {type(e).__name__}: {str(e)[:120]}")
+            continue
+
         tokens += r.input_tokens + r.output_tokens
         latencies.append(r.latency_s)
         if r.data is None:
@@ -146,16 +165,22 @@ def main() -> None:
             continue
         try:
             Invoice.model_validate(r.data)
-            status = "valid"
+            status, errors = "valid", []
             valid += 1
         except ValidationError as e:
-            status = f"invalid ({e.error_count()} errors)"
+            status, errors = f"invalid ({e.error_count()} errors)", e.errors()
         number_ok = r.data.get("number") == ex.truth.number
         print(f"{ex.id} [{ex.layout}]  {status}  number {'OK' if number_ok else 'WRONG'}  "
               f"{r.latency_s}s  {r.input_tokens}+{r.output_tokens} tokens")
+        if args.show_errors:
+            for err in errors[:5]:
+                loc = ".".join(str(p) for p in err["loc"])
+                print(f"      - {loc or '(invoice)'}: {err['msg'][:110]}")
 
-    print(f"\n{args.model}: {valid}/{len(examples)} pass schema validation, "
-          f"{tokens} tokens total, avg latency {sum(latencies) / len(latencies):.1f}s")
+    done = len(latencies)
+    avg = sum(latencies) / done if done else 0
+    print(f"\n{args.model}: {valid}/{len(examples)} valid, {failed_api} API failures, "
+          f"{tokens} tokens, avg latency {avg:.1f}s")
 
 
 if __name__ == "__main__":

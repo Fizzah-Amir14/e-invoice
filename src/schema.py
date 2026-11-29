@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+Text = Annotated[str, Field(min_length=1)]          # required text: never empty
 VatCategory = Literal["S", "Z", "E", "AE"]
 
 
@@ -18,21 +19,21 @@ def r2(x: Decimal) -> Decimal:
 
 class Address(BaseModel):
     street: str | None = None                       # BT-35 / BT-50
-    city: str                                       # BT-37 / BT-52
-    post_code: str                                  # BT-38 / BT-53
+    city: Text                                      # BT-37 / BT-52
+    post_code: str = Field(pattern=r"^\d{5}$")      # BT-38 / BT-53 (German PLZ, v1)
     country_code: str = Field("DE", pattern=r"^[A-Z]{2}$")  # BT-40 / BT-55
 
 
 class Contact(BaseModel):
-    name: str                                       # BT-41
-    phone: str                                      # BT-42
-    email: str                                      # BT-43
+    name: Text                                      # BT-41
+    phone: Text                                     # BT-42
+    email: Text                                     # BT-43
 
 
 class Party(BaseModel):
-    name: str                                       # BT-27 / BT-44
+    name: Text                                      # BT-27 / BT-44
     vat_id: str | None = Field(None, pattern=r"^DE\d{9}$")  # BT-31 / BT-48
-    electronic_address: str                         # BT-34 / BT-49
+    electronic_address: Text                        # BT-34 / BT-49
     address: Address
 
 
@@ -41,14 +42,14 @@ class Seller(Party):
 
 
 class InvoiceLine(BaseModel):                       # BG-25
-    line_id: str                                    # BT-126
+    line_id: Text                                   # BT-126
     quantity: Decimal = Field(gt=0)                 # BT-129
-    unit_code: str = "H87"                          # BT-130
+    unit_code: Text = "H87"                         # BT-130
     net_price: Money                                # BT-146
     line_net_amount: Money                          # BT-131
     vat_category: VatCategory = "S"                 # BT-151
     vat_rate: Decimal                               # BT-152
-    item_name: str                                  # BT-153
+    item_name: Text                                 # BT-153
 
     @model_validator(mode="after")
     def line_amount_matches(self) -> InvoiceLine:
@@ -82,16 +83,16 @@ class Totals(BaseModel):                            # BG-22
 
 
 class Invoice(BaseModel):
-    number: str                                     # BT-1
+    number: Text                                    # BT-1
     issue_date: date                                # BT-2
     type_code: Literal["380"] = "380"               # BT-3 (no credit notes in v1)
     currency: Literal["EUR"] = "EUR"                # BT-5
     due_date: date | None = None                    # BT-9
-    buyer_reference: str                            # BT-10 (Leitweg-ID)
+    buyer_reference: Text                           # BT-10 (B2B: order reference)
     payment_terms: str | None = None                # BT-20
     seller: Seller
     buyer: Party
-    payment_means_code: str = "58"                  # BT-81 (SEPA transfer)
+    payment_means_code: Text = "58"                 # BT-81 (SEPA transfer)
     iban: str | None = None                         # BT-84
     lines: list[InvoiceLine] = Field(min_length=1)
     vat_breakdown: list[VatBreakdown] = Field(min_length=1)
