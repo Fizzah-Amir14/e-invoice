@@ -25,9 +25,10 @@ def validator_available() -> bool:
     return JAR.exists() and (CONFIG / "scenarios.xml").exists()
 
 
-def _parse_report(xml_file: Path, report: Path) -> ValidationResult:
+def _parse_report(xml_file: Path, report: Path, log: str = "") -> ValidationResult:
     if not report.exists():
-        return ValidationResult(xml_file, False, ["validator produced no report"])
+        detail = log.strip()[-1500:] or "no output"
+        return ValidationResult(xml_file, False, [f"validator produced no report. Output: {detail}"])
     tree = etree.parse(str(report))
     accepted = bool(tree.xpath("//*[local-name()='accept']"))
     errors, warnings = [], []
@@ -50,11 +51,14 @@ def validate(files: list[Path], report_dir: Path) -> list[ValidationResult]:
     for f in files:                                   # never read a stale report
         (report_dir / f"{f.stem}-report.xml").unlink(missing_ok=True)
 
+    logs = []
     for i in range(0, len(files), BATCH):
         chunk = files[i:i + BATCH]
-        cmd = ["java", "-jar", str(JAR),
-               "-s", str(CONFIG / "scenarios.xml"), "-r", str(CONFIG),
-               "-o", str(report_dir), *map(str, chunk)]
-        subprocess.run(cmd, capture_output=True, text=True)
+        cmd = ["java", "-jar", str(JAR.resolve()),
+               "-s", str((CONFIG / "scenarios.xml").resolve()), "-r", str(CONFIG.resolve()),
+               "-o", str(report_dir.resolve()), *(str(f.resolve()) for f in chunk)]
+        proc = subprocess.run(cmd, capture_output=True, text=True, input="")
+        logs.append(proc.stdout + proc.stderr)
 
-    return [_parse_report(f, report_dir / f"{f.stem}-report.xml") for f in files]
+    log = "\n".join(logs)
+    return [_parse_report(f, report_dir / f"{f.stem}-report.xml", log) for f in files]

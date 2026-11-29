@@ -32,3 +32,15 @@ def test_kosit_accepts_ground_truth(tmp_path):
     xml.write_bytes(build_ubl(_invoice()))
     [result] = validate([xml], tmp_path / "reports")
     assert result.accepted, result.errors
+
+
+@pytest.mark.skipif(not validator_available(), reason="KoSIT validator not installed")
+def test_kosit_rejects_missing_buyer_reference(tmp_path):
+    root = etree.fromstring(build_ubl(_invoice()))
+    root.remove(root.find("cbc:BuyerReference", NS))      # XRechnung requires BT-10
+    xml = tmp_path / "broken.xml"
+    xml.write_bytes(etree.tostring(root, xml_declaration=True, encoding="UTF-8"))
+
+    [result] = validate([xml], tmp_path / "reports")
+    assert not result.accepted
+    assert any("BR-DE-15" in e for e in result.errors), result.errors
