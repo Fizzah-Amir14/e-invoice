@@ -1,0 +1,60 @@
+"""Run the KoSIT validator on XML files and parse its reports."""
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lxml import etree
+
+VALIDATOR_DIR = Path("validator")
+JAR = VALIDATOR_DIR / "validator-1.6.3-standalone.jar"
+CONFIG = VALIDATOR_DIR / "config"
+BATCH = 40          # files per Java call (keeps the Windows command line short)
+
+
+@dataclass
+class ValidationResult:
+    file: Path
+    accepted: bool
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def validator_available() -> bool:
+    return JAR.exists() and (CONFIG / "scenarios.xml").exists()
+
+
+def _parse_report(xml_file: Path, report: Path) -> ValidationResult:
+    if not report.exists():
+        return ValidationResult(xml_file, False, ["validator produced no report"])
+    tree = etree.parse(str(report))
+    accepted = bool(tree.xpath("//*[local-name()='accept']"))
+    errors, warnings = [], []
+
+    for fa in tree.xpath("//*[local-name()='failed-assert']"):      # business rules
+        text = " ".join("".join(fa.xpath(".//*[local-name()='text']//text()")).split())
+        msg = f"[{fa.get('id', '?')}] {text}"
+        (warnings if fa.get("flag") == "warning" else errors).append(msg)
+
+    for m in tree.xpath("//*[local-name()='message']"):             # XML schema errors
+        text = " ".join("".join(m.itertext()).split())
+        if m.get("level") in ("error", "fatal") and text not in errors:
+            errors.append(f"[schema] {text}")
+
+    return ValidationResult(xml_file, accepted, errors, warnings)
+
+
+def validate(files: list[Path], report_dir: Path) -> list[ValidationResult]:
+    report_dir.mkdir(parents=True, exist_ok=True)
+    for f in files:                                   # never read a stale report
+        (report_dir / f"{f.stem}-report.xml").unlink(missing_ok=True)
+
+    for i in range(0, len(files), BATCH):
+        chunk = files[i:i + BATCH]
+        cmd = ["java", "-jar", str(JAR),
+               "-s", str(CONFIG / "scenarios.xml"), "-r", str(CONFIG),
+               "-o", str(report_dir), *map(str, chunk)]
+        subprocess.run(cmd, capture_output=True, text=True)
+
+    return [_parse_report(f, report_dir / f"{f.stem}-report.xml") for f in files]
