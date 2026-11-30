@@ -14,6 +14,7 @@ from src.kosit import validate, validator_available
 from src.normalize import normalize
 from src.schema import Invoice
 from src.ubl import build_ubl
+from src.kosit import daemon_available, validate, validate_bytes, validator_available
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_TEXT_METHOD = "pymupdf"
@@ -52,15 +53,17 @@ def convert_pdf(pdf_path: Path, model: str = DEFAULT_MODEL,
         return ConversionResult("schema_invalid", text, data, errors=_schema_errors(e),
                                 latency_s=r.latency_s)
 
-    xml = build_ubl(inv)
-    if not validator_available():
+        xml = build_ubl(inv)
+    if daemon_available():                       # fast path: validator already running
+        res = validate_bytes(xml)
+    elif validator_available():                  # slow path: start Java once
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_file = Path(tmp) / "invoice.xml"
+            xml_file.write_bytes(xml)
+            [res] = validate([xml_file], Path(tmp) / "reports")
+    else:
         return ConversionResult("xml_built", text, data, xml,
                                 warnings=["KoSIT validator not installed"], latency_s=r.latency_s)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        xml_file = Path(tmp) / "invoice.xml"
-        xml_file.write_bytes(xml)
-        [res] = validate([xml_file], Path(tmp) / "reports")
 
     stage = "accepted" if res.accepted else "kosit_rejected"
     return ConversionResult(stage, text, data, xml, res.errors, res.warnings, r.latency_s)
