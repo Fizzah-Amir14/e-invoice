@@ -1,4 +1,4 @@
-"""Convert one PDF end to end. Shared by the demo app and (later) the API."""
+"""Convert one PDF end to end. Shared by the demo app, the showcase and (later) the API."""
 from __future__ import annotations
 
 import hashlib
@@ -10,11 +10,10 @@ from pydantic import ValidationError
 
 from src.dataset import extract_text
 from src.extract import extract_from_text
-from src.kosit import validate, validator_available
+from src.kosit import daemon_available, validate, validate_bytes, validator_available
 from src.normalize import normalize
 from src.schema import Invoice
 from src.ubl import build_ubl
-from src.kosit import daemon_available, validate, validate_bytes, validator_available
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_TEXT_METHOD = "pymupdf"
@@ -53,7 +52,7 @@ def convert_pdf(pdf_path: Path, model: str = DEFAULT_MODEL,
         return ConversionResult("schema_invalid", text, data, errors=_schema_errors(e),
                                 latency_s=r.latency_s)
 
-        xml = build_ubl(inv)
+    xml = build_ubl(inv)
     if daemon_available():                       # fast path: validator already running
         res = validate_bytes(xml)
     elif validator_available():                  # slow path: start Java once
