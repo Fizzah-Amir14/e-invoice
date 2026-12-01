@@ -43,3 +43,6 @@ data/synthetic/*
 
 # KoSIT validator, config, samples and reports (local only)
 validator/
+
+# Generated showcase (rebuild: python -m scripts.build_showcase)
+showcase/

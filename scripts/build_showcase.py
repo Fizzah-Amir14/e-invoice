@@ -3,13 +3,12 @@
 Usage:  python -m scripts.build_showcase      (then open showcase/index.html)
 """
 import json
-from decimal import Decimal
 from pathlib import Path
 
 import pymupdf
 from dotenv import load_dotenv
 from jinja2 import Environment
-
+from src.metrics import compare
 from src.schema import Invoice
 from src.service import DEFAULT_MODEL, DEFAULT_TEXT_METHOD, convert_pdf
 
@@ -19,37 +18,6 @@ OUT = Path("showcase")
 TRUTH = Path("data/synthetic/json")
 SAMPLES = {"classic": "invoice_0001", "modern": "invoice_0002", "compact": "invoice_0003"}
 GITHUB = "https://github.com/Fizzah-Amir14/e-invoice"
-
-
-def flatten(value, prefix=""):
-    """{'seller': {'name': 'X'}} -> {'seller.name': 'X'}"""
-    out = {}
-    if isinstance(value, dict):
-        for k, v in value.items():
-            out.update(flatten(v, f"{prefix}{k}."))
-    elif isinstance(value, list):
-        for i, v in enumerate(value):
-            out.update(flatten(v, f"{prefix}{i}."))
-    else:
-        out[prefix[:-1]] = value
-    return out
-
-
-def norm(v):
-    """Compare 19 with '19.00' and '2026-03-17' with itself."""
-    if v is None:
-        return None
-    try:
-        return str(Decimal(str(v)).normalize())
-    except Exception:
-        return str(v).strip()
-
-
-def compare(truth: dict, pred: dict | None):
-    t, p = flatten(truth), flatten(pred or {})
-    wrong = [(k, t[k], p.get(k)) for k in t if norm(t[k]) != norm(p.get(k))]
-    return len(t) - len(wrong), len(t), wrong
-
 
 def first_page_png(pdf: Path, png: Path) -> None:
     with pymupdf.open(pdf) as doc:
