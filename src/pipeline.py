@@ -46,7 +46,8 @@ def main() -> None:
     rows: list[Row] = []
     built = {}                                   # id -> (example, xml path)
 
-    for ex in examples:
+    for i, ex in enumerate(examples, start=1):
+        print(f"[{i}/{len(examples)}] {ex.id} ...", flush=True)
         try:
             r = extract(ex, args.model)
         except Exception as e:
