@@ -56,9 +56,12 @@ footer{margin-top:36px;border-top:1px solid #999;padding-top:6px;font-size:7.5pt
 {% if inv.due_date %}<p>Bitte überweisen Sie den Rechnungsbetrag bis zum {{ inv.due_date|de_date }} ohne Abzug.</p>{% endif %}
 {% if inv.payment_terms %}<p>{{ inv.payment_terms }}</p>{% endif %}
 <p>Mit freundlichen Grüßen<br>{{ inv.seller.name }}</p>
+{# Commercial register depends on the legal form: GbR has none; KG/OHG -> HRA; GmbH/AG/UG/KGaA -> HRB #}
+{% set n = inv.seller.name %}
+{% if "KGaA" in n %}{% set reg = "HRB" %}{% elif " KG" in n or "OHG" in n %}{% set reg = "HRA" %}{% elif "GmbH" in n or " AG" in n or " UG" in n %}{% set reg = "HRB" %}{% else %}{% set reg = "" %}{% endif %}
 <footer>
   <div>{{ inv.seller.name }}<br>{{ inv.seller.address.street }}<br>{{ inv.seller.address.post_code }} {{ inv.seller.address.city }}</div>
-  <div>Amtsgericht {{ inv.seller.address.city }}<br>HRB {{ (inv.buyer_reference[3:]|int) % 90000 + 10000 }}<br>USt-IdNr.: {{ inv.seller.vat_id }}{% if inv.seller.tax_number %}<br>Steuernummer: {{ inv.seller.tax_number }}{% endif %}</div>
+  <div>{% if reg %}Amtsgericht {{ inv.seller.address.city }}<br>{{ reg }} {{ (inv.buyer_reference[3:]|int) % 90000 + 10000 }}<br>{% endif %}USt-IdNr.: {{ inv.seller.vat_id }}{% if inv.seller.tax_number %}<br>Steuernummer: {{ inv.seller.tax_number }}{% endif %}</div>
   <div>E-Rechnungen an:<br>{{ inv.seller.electronic_address }}</div>
   <div>Bankverbindung<br>IBAN {{ inv.iban|iban }}</div>
 </footer>
