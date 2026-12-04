@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><style>
+body{font-family:Tahoma,Verdana,sans-serif;font-size:8pt;color:#000;margin:0}
+.bar{background:#333;color:#fff;padding:6px 8px;display:flex;justify-content:space-between;font-size:9pt}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0}
+.box{border:1px solid #888;padding:5px;line-height:1.35}
+.box h4{margin:0 0 3px;font-size:7pt;text-transform:uppercase;color:#555}
+table{width:100%;border-collapse:collapse}
+thead{display:table-header-group}
+tr{page-break-inside:avoid}
+th{background:#ddd;border:1px solid #888;padding:3px;text-align:left;font-size:7.5pt}
+td{border:1px solid #bbb;padding:2px 3px}
+.r{text-align:right}
+.sums{display:flex;justify-content:flex-end;margin-top:6px;page-break-inside:avoid}
+.sums table{width:auto}
+.foot{margin-top:10px;font-size:7pt;color:#333;border-top:2px solid #333;padding-top:4px;page-break-inside:avoid}
+</style></head><body>
+<div class="bar"><b>{{ inv.seller.name }}</b><span>RECHNUNG</span></div>
+<div class="cols">
+  <div class="box"><h4>Lieferant</h4>{{ inv.seller.name }}<br>{{ inv.seller.address.street }}<br>{{ inv.seller.address.post_code }} {{ inv.seller.address.city }}<br>
+    USt-IdNr.: {{ inv.seller.vat_id }}{% if inv.seller.tax_number %}<br>St.-Nr.: {{ inv.seller.tax_number }}{% endif %}<br>E-Rechnung: {{ inv.seller.electronic_address }}</div>
+  <div class="box"><h4>Rechnungsempfänger</h4>{{ inv.buyer.name }}<br>{{ inv.buyer.address.street or "" }}<br>{{ inv.buyer.address.post_code }} {{ inv.buyer.address.city }}<br>
+    E-Rechnung: {{ inv.buyer.electronic_address }}{% if inv.buyer.vat_id %}<br>USt-IdNr.: {{ inv.buyer.vat_id }}{% endif %}</div>
+  <div class="box"><h4>Belegdaten</h4>Rechnungs-Nr.: {{ inv.number }}<br>Rechnungsdatum: {{ inv.issue_date|de_date }}<br>
+    {% if inv.delivery_date %}Lieferdatum: {{ inv.delivery_date|de_date }}<br>{% endif %}
+    {% if inv.due_date %}Fällig: {{ inv.due_date|de_date }}<br>{% endif %}
+    Bestell-Nr.: {{ inv.buyer_reference }}<br>Kunden-Nr.: {{ "%06d"|format((inv.buyer_reference[3:]|int) // 7) }}<br>
+    Sachbearbeiter: {{ inv.seller.contact.name }}<br>Tel.: {{ inv.seller.contact.phone }}<br>{{ inv.seller.contact.email }}</div>
+</div>
+<table>
+  <thead><tr><th>Pos</th><th>Art.-Nr.</th><th>Bezeichnung</th><th class="r">Menge</th><th>ME</th><th class="r">Einzelpreis</th><th class="r">Rabatt %</th><th class="r">Netto</th><th class="r">USt %</th></tr></thead>
+  <tbody>{% for l in inv.lines %}
+    <tr><td>{{ l.line_id }}</td><td>A-{{ "%05d"|format((l.line_id|int * 7919 + l.item_name|length * 31) % 100000) }}</td><td>{{ l.item_name }}</td>
+    <td class="r">{{ l.quantity|qty }}</td><td>{{ l.unit_code|unit }}</td><td class="r">{{ l.net_price|eur }}</td><td class="r">0,00</td>
+    <td class="r">{{ l.line_net_amount|eur }}</td><td class="r">{{ l.vat_rate|qty }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<div class="sums"><table>
+  <tr><td>Summe netto</td><td class="r">{{ inv.totals.total_without_vat|eur }}</td></tr>
+  {% for v in inv.vat_breakdown %}<tr><td>USt {{ v.rate|qty }} % von {{ v.taxable_amount|eur }}</td><td class="r">{{ v.tax_amount|eur }}</td></tr>{% endfor %}
+  <tr><th>Endbetrag EUR</th><th class="r">{{ inv.totals.total_with_vat|eur }}</th></tr>
+</table></div>
+{% if inv.payment_terms %}<p>Zahlungsbedingungen: {{ inv.payment_terms }}</p>{% endif %}
+<div class="foot">Bankverbindung: IBAN {{ inv.iban|iban }} · Zahlungsart: Überweisung</div>
+</body></html>

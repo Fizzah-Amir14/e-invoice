@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><style>
+body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:10.5pt;color:#333;margin:0 8mm;line-height:1.5}
+.from{font-size:9pt;color:#666}
+h1{font-weight:300;font-size:30pt;margin:28px 0 2px;color:#111}
+.meta{color:#666;font-size:9pt;margin-bottom:22px}
+.to{margin-bottom:22px}
+.items p{margin:0 0 6px;page-break-inside:avoid}
+.amounts{margin-top:16px;page-break-inside:avoid}
+.amounts p{margin:2px 0}
+.big{font-size:14pt;font-weight:600;margin-top:8px}
+.pay{margin-top:22px;padding:10px;border-left:3px solid #999;background:#fafafa;page-break-inside:avoid}
+small{color:#777}
+</style></head><body>
+<div class="from">{{ inv.seller.name }} · {{ inv.seller.address.street }} · {{ inv.seller.address.post_code }} {{ inv.seller.address.city }} · {{ inv.seller.electronic_address }}</div>
+<h1>Rechnung</h1>
+<div class="meta">Nr. {{ inv.number }} · vom {{ inv.issue_date|de_date }}{% if inv.delivery_date %} · Leistung erbracht am {{ inv.delivery_date|de_date }}{% endif %} · Ihre Referenz {{ inv.buyer_reference }}</div>
+<div class="to">An<br><b>{{ inv.buyer.name }}</b><br>{{ inv.buyer.address.street or "" }}<br>{{ inv.buyer.address.post_code }} {{ inv.buyer.address.city }}<br>{{ inv.buyer.electronic_address }}{% if inv.buyer.vat_id %}<br>USt-IdNr. {{ inv.buyer.vat_id }}{% endif %}</div>
+<p>Für meine Leistungen stelle ich Ihnen in Rechnung:</p>
+<div class="items">{% for l in inv.lines %}
+  <p>{{ l.line_id }}. {{ l.item_name }}: {{ l.quantity|qty }} {{ l.unit_code|unit }} à {{ l.net_price|eur }} € = <b>{{ l.line_net_amount|eur }} €</b> <small>(zzgl. {{ l.vat_rate|qty }} % USt.)</small></p>
+{% endfor %}</div>
+<div class="amounts">
+  <p>Zwischensumme netto: {{ inv.totals.total_without_vat|eur }} €</p>
+  {% for v in inv.vat_breakdown %}<p>Umsatzsteuer {{ v.rate|qty }} % auf {{ v.taxable_amount|eur }} €: {{ v.tax_amount|eur }} €</p>{% endfor %}
+  <p class="big">Gesamtbetrag: {{ inv.totals.total_with_vat|eur }} €</p>
+</div>
+<div class="pay">Bitte überweisen Sie den Gesamtbetrag{% if inv.due_date %} bis zum {{ inv.due_date|de_date }}{% endif %} auf folgendes Konto:<br>IBAN {{ inv.iban|iban }}{% if inv.payment_terms %}<br>{{ inv.payment_terms }}{% endif %}</div>
+<p><small>{{ inv.seller.name }} · USt-IdNr. {{ inv.seller.vat_id }}{% if inv.seller.tax_number %} · Steuernummer {{ inv.seller.tax_number }}{% endif %}<br>
+Kontakt: {{ inv.seller.contact.name }} · {{ inv.seller.contact.phone }} · {{ inv.seller.contact.email }}</small></p>
+<p>Vielen Dank für die gute Zusammenarbeit!</p>
+</body></html>

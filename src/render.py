@@ -16,8 +16,7 @@ from src import formatting
 from src.schema import Invoice
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
-LAYOUTS = ["classic", "modern", "compact"]
-
+LAYOUTS = ["classic", "modern", "compact", "erp", "letter", "freelancer"]
 
 def make_env() -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATE_DIR),
