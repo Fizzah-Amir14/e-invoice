@@ -36,10 +36,15 @@ def main() -> None:
     parser.add_argument("--model", required=True)
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--text", choices=["pdfplumber", "pymupdf"], default="pdfplumber")
+    parser.add_argument("--split", choices=["dev", "test_seen", "test_heldout"], default=None,
+                        help="evaluate one frozen split from data/<split>/")
     args = parser.parse_args()
 
-    examples = load_examples(method=args.text)[: args.limit]
-    run_dir = RUNS / version_tag(args.text) / args.model.replace("/", "_")
+    data_dir = Path("data") / args.split if args.split else Path("data/synthetic")
+    examples = load_examples(data_dir, method=args.text)[: args.limit]
+    run_dir = RUNS / (args.split or "synthetic") / version_tag(args.text) / args.model.replace("/", "_")
+    if args.split and args.split.startswith("test"):
+        print(f"TEST SPLIT '{args.split}': report these numbers; never tune the prompt on them.\n")
     xml_dir = run_dir / "xml"
     xml_dir.mkdir(parents=True, exist_ok=True)
 

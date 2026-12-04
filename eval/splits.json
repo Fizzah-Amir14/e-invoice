@@ -1,0 +1,52 @@
+{
+  "dev": {
+    "seed": 1001,
+    "n": 60,
+    "layouts": [
+      "classic",
+      "modern",
+      "compact",
+      "erp"
+    ],
+    "prefix": "dev",
+    "per_layout": {
+      "classic": 15,
+      "modern": 15,
+      "compact": 15,
+      "erp": 15
+    },
+    "sha256": "438fa212b608cedfd543ac4872a32bcd50276b0915bccaa1b3defc6805419ae0"
+  },
+  "test_seen": {
+    "seed": 2002,
+    "n": 60,
+    "layouts": [
+      "classic",
+      "modern",
+      "compact",
+      "erp"
+    ],
+    "prefix": "ts",
+    "per_layout": {
+      "classic": 15,
+      "modern": 15,
+      "compact": 15,
+      "erp": 15
+    },
+    "sha256": "4c3241f0562f0d4afacbdbbc8504a36afd2a52e84f0ccfb77e11e6d60274ff47"
+  },
+  "test_heldout": {
+    "seed": 3003,
+    "n": 60,
+    "layouts": [
+      "letter",
+      "freelancer"
+    ],
+    "prefix": "th",
+    "per_layout": {
+      "letter": 30,
+      "freelancer": 30
+    },
+    "sha256": "c2df988ab4f5d8dc43c3f74a86931eb446f675a83aa07ac49ed471567de77afc"
+  }
+}
