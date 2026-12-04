@@ -32,3 +32,10 @@ def test_empty_required_stays_empty():
 def test_nested_line_quantity():
     out = normalize({"lines": [{"quantity": "7,5"}]})
     assert out["lines"][0]["quantity"] == "7.5"
+def test_quantity_with_unit():
+    assert normalize({"quantity": "5 Stk."})["quantity"] == "5"
+    assert normalize({"quantity": "7,5 Std."})["quantity"] == "7.5"
+
+
+def test_tax_number_spaces_removed():
+    assert normalize({"tax_number": "12 / 345 / 67890"})["tax_number"] == "12/345/67890"

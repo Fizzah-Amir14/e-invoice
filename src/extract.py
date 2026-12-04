@@ -21,7 +21,7 @@ from src.schema import Invoice
 load_dotenv()
 
 CACHE_DIR = Path("data/cache")
-PROMPT_VERSION = "v3"     # bump whenever the prompt or model settings change
+PROMPT_VERSION = "v4"     # bump whenever the prompt, schema or model settings change
 MAX_OUTPUT_TOKENS = 4096
 RETRY_WAITS = [30, 60, 120]   # seconds; for 429 / 503 errors
 
@@ -32,6 +32,8 @@ Rules:
 - Amounts and quantities: plain numbers with a dot as decimal separator (1.234,56 -> 1234.56).
 - Dates: ISO format YYYY-MM-DD (25.11.2026 -> 2026-11-25).
 - IBAN and VAT IDs without spaces.
+- vat_id is the USt-IdNr. (DE followed by 9 digits). tax_number is the Steuernummer
+  (e.g. 12/345/67890, also printed as St.-Nr. or StNr). They are different fields.
 - unit_code: UN/ECE codes (Stk. -> H87, Std. -> HUR, Tag(e) -> DAY, Einh./pausch. -> C62).
 - One entry in "lines" per invoice line; one entry in "vat_breakdown" per VAT rate.
 JSON schema:

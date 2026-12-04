@@ -9,11 +9,12 @@ h1{font-size:15pt;margin:24px 0 12px}
 table.items{width:100%;border-collapse:collapse;margin-top:12px}
 table.items th{border-bottom:1.5px solid #222;text-align:left;padding:4px}
 table.items td{border-bottom:1px solid #ddd;padding:4px}
+table.items tr{page-break-inside:avoid}
 .r{text-align:right}
-.totals{margin-left:auto;margin-top:12px;border-collapse:collapse}
+.totals{margin-left:auto;margin-top:12px;border-collapse:collapse;page-break-inside:avoid}
 .totals td{padding:2px 6px}
 .grand td{font-weight:bold;border-top:1.5px solid #222}
-footer{margin-top:36px;font-size:8pt;color:#555;border-top:1px solid #ccc;padding-top:6px;display:flex;justify-content:space-between}
+footer{margin-top:36px;font-size:8pt;color:#555;border-top:1px solid #ccc;padding-top:6px;display:flex;justify-content:space-between;page-break-inside:avoid}
 </style></head><body>
 <header>
   <div><div class="company">{{ inv.seller.name }}</div>
@@ -21,6 +22,7 @@ footer{margin-top:36px;font-size:8pt;color:#555;border-top:1px solid #ccc;paddin
   <table class="meta">
     <tr><td>Rechnungsnummer:</td><td>{{ inv.number }}</td></tr>
     <tr><td>Rechnungsdatum:</td><td>{{ inv.issue_date|de_date }}</td></tr>
+    {% if inv.delivery_date %}<tr><td>Leistungsdatum:</td><td>{{ inv.delivery_date|de_date }}</td></tr>{% endif %}
     {% if inv.due_date %}<tr><td>Fällig am:</td><td>{{ inv.due_date|de_date }}</td></tr>{% endif %}
     <tr><td>Ihre Bestellnummer:</td><td>{{ inv.buyer_reference }}</td></tr>
   </table>
@@ -45,7 +47,7 @@ footer{margin-top:36px;font-size:8pt;color:#555;border-top:1px solid #ccc;paddin
 {% if inv.payment_terms %}<p>{{ inv.payment_terms }}</p>{% endif %}
 <p>Bitte überweisen Sie den Betrag unter Angabe der Rechnungsnummer.</p>
 <footer>
-  <div>{{ inv.seller.name }}<br>USt-IdNr.: {{ inv.seller.vat_id }}<br>{{ inv.seller.electronic_address }}</div>
+  <div>{{ inv.seller.name }}<br>USt-IdNr.: {{ inv.seller.vat_id }}{% if inv.seller.tax_number %}<br>Steuernummer: {{ inv.seller.tax_number }}{% endif %}<br>{{ inv.seller.electronic_address }}</div>
   <div>Ansprechpartner: {{ inv.seller.contact.name }}<br>Tel.: {{ inv.seller.contact.phone }}<br>{{ inv.seller.contact.email }}</div>
   <div>Bankverbindung<br>IBAN: {{ inv.iban|iban }}</div>
 </footer>

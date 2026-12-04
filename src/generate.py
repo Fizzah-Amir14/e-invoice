@@ -49,6 +49,11 @@ def _vat_id(rng: random.Random) -> str:
     return f"DE{rng.randint(100_000_000, 999_999_999)}"
 
 
+def _tax_number(rng: random.Random) -> str:
+    """German Steuernummer, e.g. 12/345/67890 (a distractor next to the VAT ID)."""
+    return f"{rng.randint(10, 99)}/{rng.randint(100, 999)}/{rng.randint(10000, 99999)}"
+
+
 def _invoice_number(rng: random.Random, issue: date, index: int) -> str:
     formats = [
         f"RE-{issue.year}-{index:04d}",
@@ -59,7 +64,8 @@ def _invoice_number(rng: random.Random, issue: date, index: int) -> str:
 
 
 def _lines(rng: random.Random) -> list[dict]:
-    n_lines = rng.choices([1, 2, 3, 5, 8, 12], weights=[3, 4, 4, 3, 2, 1])[0]
+    # 18 and 25 lines force two-page PDFs
+    n_lines = rng.choices([1, 2, 3, 5, 8, 12, 18, 25], weights=[3, 4, 4, 3, 2, 1, 1, 1])[0]
     lines = []
     for i in range(1, n_lines + 1):
         name, unit, (lo, hi), rate = rng.choice(ITEMS)
@@ -83,6 +89,7 @@ def _lines(rng: random.Random) -> list[dict]:
 def build_invoice(fake: Faker, rng: random.Random, index: int) -> Invoice:
     issue = fake.date_between(start_date=DATE_START, end_date=DATE_END)
     due = issue + timedelta(days=rng.choice([14, 30]))
+    delivery = issue - timedelta(days=rng.randint(0, 14))
 
     terms = None
     if rng.random() < 0.4:
@@ -108,11 +115,13 @@ def build_invoice(fake: Faker, rng: random.Random, index: int) -> Invoice:
         "number": _invoice_number(rng, issue, index),
         "issue_date": issue,
         "due_date": due,
+        "delivery_date": delivery,
         "buyer_reference": f"PO-{rng.randint(100000, 999999)}",  # B2B: order reference
         "payment_terms": terms,
         "seller": {
             "name": fake.company(),
             "vat_id": _vat_id(rng),
+            "tax_number": _tax_number(rng) if rng.random() < 0.6 else None,
             "electronic_address": fake.company_email(),
             "address": _address(fake),
             "contact": {"name": fake.name(), "phone": fake.phone_number(), "email": fake.email()},

@@ -32,7 +32,8 @@ class Contact(BaseModel):
 
 class Party(BaseModel):
     name: Text                                      # BT-27 / BT-44
-    vat_id: str | None = Field(None, pattern=r"^DE\d{9}$")  # BT-31 / BT-48
+    vat_id: str | None = Field(None, pattern=r"^DE\d{9}$")  # BT-31 / BT-48 (USt-IdNr.)
+    tax_number: str | None = Field(None, pattern=r"^\d{2,3}/\d{3,4}/\d{4,5}$")  # BT-32 (Steuernummer)
     electronic_address: Text                        # BT-34 / BT-49
     address: Address
 
@@ -88,6 +89,7 @@ class Invoice(BaseModel):
     type_code: Literal["380"] = "380"               # BT-3 (no credit notes in v1)
     currency: Literal["EUR"] = "EUR"                # BT-5
     due_date: date | None = None                    # BT-9
+    delivery_date: date | None = None               # BT-72 (Leistungs-/Lieferdatum)
     buyer_reference: Text                           # BT-10 (B2B: order reference)
     payment_terms: str | None = None                # BT-20
     seller: Seller

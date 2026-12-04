@@ -55,8 +55,12 @@ def _party(parent, p: Party):
     _address(party, p.address)
     if p.vat_id:
         pts = _cac(party, "PartyTaxScheme")
-        _cbc(pts, "CompanyID", p.vat_id)               # BT-31 / BT-48
+        _cbc(pts, "CompanyID", p.vat_id)               # BT-31 / BT-48 (USt-IdNr.)
         _cbc(_cac(pts, "TaxScheme"), "ID", "VAT")
+    if p.tax_number:
+        pts = _cac(party, "PartyTaxScheme")
+        _cbc(pts, "CompanyID", p.tax_number)           # BT-32 (Steuernummer)
+        _cbc(_cac(pts, "TaxScheme"), "ID", "FC")       # FC = tax number, not VAT
     _cbc(_cac(party, "PartyLegalEntity"), "RegistrationName", p.name)  # BT-27 / BT-44
     return party
 
@@ -83,6 +87,9 @@ def build_ubl(inv: Invoice) -> bytes:
     _cbc(contact, "ElectronicMail", inv.seller.contact.email)
 
     _party(_cac(root, "AccountingCustomerParty"), inv.buyer)
+
+    if inv.delivery_date:                              # UBL order: after buyer, before payment
+        _cbc(_cac(root, "Delivery"), "ActualDeliveryDate", inv.delivery_date.isoformat())  # BT-72
 
     pm = _cac(root, "PaymentMeans")
     _cbc(pm, "PaymentMeansCode", inv.payment_means_code)  # BT-81
