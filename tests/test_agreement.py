@@ -24,3 +24,22 @@ def test_line_order_does_not_matter():
     a = {"lines": [{"line_id": "1", "quantity": "2"}, {"line_id": "2", "quantity": "5"}]}
     b = {"lines": [{"line_id": "2", "quantity": "5"}, {"line_id": "1", "quantity": "2"}]}
     assert disagreements(a, b) == []
+    
+def test_fields_outside_the_schema_are_ignored():
+    # Buyer has no contact in the schema: it never reaches the XML and is not scored
+    a = {"buyer": {"name": "X GmbH"}}
+    b = {"buyer": {"name": "X GmbH", "contact": {"phone": "N/A"}}}
+    assert disagreements(a, b) == []
+
+
+def test_every_ground_truth_field_is_a_schema_path():
+    # Guard: the filter must never drop a field that the evaluation scores
+    from src.agreement import SCHEMA_PATHS, shape
+    from src.generate import build_invoice, make_generators
+    from src.metrics import canonical, flatten
+
+    fake, rng = make_generators(1)
+    for i in range(20):
+        truth = build_invoice(fake, rng, i).model_dump(mode="json")
+        missing = {shape(k) for k in flatten(canonical(truth))} - SCHEMA_PATHS
+        assert not missing, missing
