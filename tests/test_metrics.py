@@ -27,3 +27,16 @@ def test_real_error_is_still_counted():
 def test_missing_field_counts_as_wrong():
     correct, total, _ = compare({"iban": "DE89370400440532013000"}, {})
     assert (correct, total) == (0, 1)
+
+def test_malformed_lines_score_as_wrong_without_crashing():
+    truth = {"lines": [{"line_id": "1", "item_name": "A"}]}
+    pred = {"lines": ["1 A 20,00"]}                   # strings instead of objects
+    correct, total, wrong = compare(truth, pred)
+    assert correct == 0 and total == 2
+
+
+def test_prediction_not_a_dict():
+    assert compare({"number": "R1"}, ["not", "a", "dict"])[0] == 0
+def test_phone_compared_by_digits_but_placeholders_stay_wrong():
+    assert compare({"phone": "+49(0) 440229032"}, {"phone": "+49(0)440229032"})[2] == []
+    assert compare({"phone": "+49(0) 440229032"}, {"phone": "N/A"})[0] == 0

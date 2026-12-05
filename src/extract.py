@@ -115,14 +115,19 @@ def cache_path(model: str, example_id: str, text_method: str = "pdfplumber") -> 
 
 
 def extract_from_text(text: str, model: str, cache_key: str,
-                      text_method: str = "pdfplumber") -> Result:
-    """Run the LLM on invoice text. cache_key identifies the document."""
+                      text_method: str = "pdfplumber", feedback: str | None = None) -> Result:
+    """Run the LLM on invoice text. cache_key identifies the document (and attempt).
+
+    feedback: optional extra message after the invoice text (used by the repair loop, step 5).
+    """
     cache = cache_path(model, cache_key, text_method)
     if cache.exists():
         return Result(**json.loads(cache.read_text(encoding="utf-8")))
 
     system = SYSTEM_PROMPT.format(schema=compact_schema())
     user = f"Invoice text:\n\n{text}"
+    if feedback:
+        user += f"\n\n{feedback}"
 
     for attempt in range(len(RETRY_WAITS) + 1):
         try:
@@ -131,6 +136,8 @@ def extract_from_text(text: str, model: str, cache_key: str,
             latency = time.perf_counter() - start
             break
         except Exception as e:                      # rate limits, overload, timeouts
+            if "per day" in str(e):                 # daily quota: retrying today is pointless
+                raise
             if attempt == len(RETRY_WAITS):
                 raise
             wait = RETRY_WAITS[attempt]

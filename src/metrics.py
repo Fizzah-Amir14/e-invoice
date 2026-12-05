@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from decimal import Decimal
-
+import re
 # Compared ignoring case, extra spaces and a trailing full stop.
 TEXT_FIELDS = {"payment_terms", "item_name", "name", "street", "city"}
 # Not printed on the invoice / constant in v1: never scored.
 NOT_SCORED = {"type_code", "currency", "payment_means_code", "vat_category", "category", "country_code"}
-
+# Compared by digits and '+' only: "+49(0) 2191 361939" == "+49(0)2191361939"
+DIGIT_FIELDS = {"phone"}
 
 def _sort_key(v):
     """Sort numbers numerically, everything else as text."""
@@ -17,15 +18,27 @@ def _sort_key(v):
         return (1, str(v))
 
 
-def canonical(data: dict | None) -> dict:
-    """Put unordered lists in a fixed order, so position never counts as an error."""
-    if not data:
+def _ordered(items, key: str):
+    """Sort well-formed entries by key; keep malformed ones (they will score as wrong)."""
+    if not isinstance(items, list):
+        return items
+    good = [x for x in items if isinstance(x, dict)]
+    bad = [x for x in items if not isinstance(x, dict)]
+    return sorted(good, key=lambda d: _sort_key(d.get(key))) + bad
+
+
+def canonical(data) -> dict:
+    """Put unordered lists in a fixed order, so position never counts as an error.
+
+    Accepts malformed model output (wrong types, strings instead of objects):
+    it is never repaired here, only made comparable, so it scores as wrong.
+    """
+    if not isinstance(data, dict):
         return {}
     data = dict(data)
-    if isinstance(data.get("vat_breakdown"), list):
-        data["vat_breakdown"] = sorted(data["vat_breakdown"], key=lambda v: _sort_key(v.get("rate")))
-    if isinstance(data.get("lines"), list):
-        data["lines"] = sorted(data["lines"], key=lambda l: _sort_key(l.get("line_id")))
+    for key, sort_by in (("vat_breakdown", "rate"), ("lines", "line_id")):
+        if key in data:
+            data[key] = _ordered(data[key], sort_by)
     return data
 
 
@@ -62,8 +75,12 @@ def _text(v):
 
 
 def field_matches(path: str, expected, got) -> bool:
-    if _field(path) in TEXT_FIELDS:
+    field = _field(path)
+    if field in TEXT_FIELDS:
         return _text(expected) == _text(got)
+    if field in DIGIT_FIELDS:
+        digits = lambda v: None if v is None else re.sub(r"[^\d+]", "", str(v))
+        return digits(expected) == digits(got)
     return norm(expected) == norm(got)
 
 
@@ -72,7 +89,7 @@ def scored(truth: dict) -> dict:
     return {k: v for k, v in flatten(canonical(truth)).items() if _field(k) not in NOT_SCORED}
 
 
-def compare(truth: dict, pred: dict | None) -> tuple[int, int, list[tuple[str, object, object]]]:
+def compare(truth: dict, pred) -> tuple[int, int, list[tuple[str, object, object]]]:
     """Return (correct, total, [(field, expected, extracted), ...])."""
     t = scored(truth)
     p = flatten(canonical(pred))
