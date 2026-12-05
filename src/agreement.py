@@ -141,5 +141,10 @@ def main() -> None:
     if combined["auto"]:
         print(f"  silent-error rate among auto-approved: "
               f"{alone['silent'] / max(alone['auto'], 1):.0%} -> {combined['silent'] / combined['auto']:.0%}")
-    print("\n  invoices with a disagreement, by field:")
-    for field, count in
+        print("\n  invoices with a disagreement, by field:")
+    for field, count in disagree_fields.most_common(10):
+        print(f"    {count:>3}  {field}")
+
+
+if __name__ == "__main__":
+    main()
