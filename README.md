@@ -1,5 +1,5 @@
 # Rechnung2X
-
+[![tests](https://github.com/Fizzah-Amir14/e-invoice/actions/workflows/tests.yml/badge.svg)](https://github.com/Fizzah-Amir14/e-invoice/actions/workflows/tests.yml)
 **German PDF invoices → validated XRechnung e-invoices, with an honest evaluation.**
 
 Rechnung2X reads a German PDF invoice, extracts the legally required fields with an LLM,
