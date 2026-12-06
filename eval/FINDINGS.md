@@ -47,7 +47,28 @@ v1 compared every field either model produced, including fields outside the sche
 invoices to review for no reason. v2 compares only schema fields; a test checks that
 every ground-truth field is still compared. v2 lets one more silent error through on
 test_seen: v1 caught it only because of a spurious disagreement on an invented field.
+## Repair loop (step 5)
 
+Rule, fixed before measuring: an invoice that fails validation (no JSON, schema,
+KoSIT) gets ONE second attempt. Feedback = its previous JSON + the validator messages,
+plus the instruction to copy printed values and not change a value only to pass a check.
+Ground truth is never used. Repair prompt v1, developed on dev only, then frozen.
+
+### dev (20 invoices per model)
+| model | failed | fixed | hidden | still failing |
+|---|---|---|---|---|
+| gpt-oss-20b | 8 | 1 | 0 | 7 |
+| gpt-oss-120b | 2 | 1 | 0 | 1 |
+
+What the repairs did (scripts/repair_diff.py):
+- Ignored the feedback: 2 of 8 20b repairs returned exactly the same answer.
+- Real fix: dev_0013, a dropped IBAN digit restored (but a new VAT error introduced).
+- Fudging: dev_0011 was rejected for BR-E-09; the model changed five printed 7% VAT
+  rates to 0% and the tax amount to 0 to satisfy the rule, despite the instruction.
+  Caught only because a schema check failed. Hidden = 0 on dev is luck, not safety:
+  the mechanism by which repair turns a caught error into a silent one is real.
+
+Next step (not done): translate KoSIT BT codes into JSON field names in the feedback.
 ## Error patterns seen in disagreements (for the error analysis)
 - Gross vs net: one model reads unit prices incl. VAT (x1.19), e.g. 1332.77 vs 1586.05.
 - Dropped lines: 120b omitted ~24 lines on a long invoice (ts_0041).
