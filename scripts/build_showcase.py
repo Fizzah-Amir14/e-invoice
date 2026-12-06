@@ -1,4 +1,7 @@
-"""Build a static showcase page from real pipeline results on the demo samples.
+"""Build a static showcase page from real pipeline results.
+
+Samples: the FIRST dev-split invoice of each seen layout (not selected by result).
+PDF and ground truth come from the same frozen split, so they cannot drift apart.
 
 Usage:  python -m scripts.build_showcase      (then open showcase/index.html)
 """
@@ -8,43 +11,58 @@ from pathlib import Path
 import pymupdf
 from dotenv import load_dotenv
 from jinja2 import Environment
+
+from src.dataset import load_examples
+from src.extract import extract
 from src.metrics import compare
-from src.schema import Invoice
-from src.service import DEFAULT_MODEL, DEFAULT_TEXT_METHOD, convert_pdf
+from src.normalize import normalize
+from src.pipeline import check, run_kosit
+from src.service import DEFAULT_MODEL, DEFAULT_TEXT_METHOD
 
 load_dotenv()
 
 OUT = Path("showcase")
-TRUTH = Path("data/synthetic/json")
-SAMPLES = {"classic": "invoice_0001", "modern": "invoice_0002", "compact": "invoice_0003"}
+SPLIT = "dev"
+LAYOUTS = ["classic", "modern", "compact", "erp"]
 GITHUB = "https://github.com/Fizzah-Amir14/e-invoice"
+
 
 def first_page_png(pdf: Path, png: Path) -> None:
     with pymupdf.open(pdf) as doc:
         doc[0].get_pixmap(dpi=110).save(png)
 
 
+def find_pdf(invoice_id: str) -> Path:
+    pdf = next((Path("data") / SPLIT).rglob(f"{invoice_id}.pdf"), None)
+    if pdf is None:
+        raise FileNotFoundError(f"{invoice_id}.pdf not found under data/{SPLIT}")
+    return pdf
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
+    examples = load_examples(Path("data") / SPLIT, method=DEFAULT_TEXT_METHOD)
     cards = []
-    for layout, invoice_id in SAMPLES.items():
-        pdf = Path("demo/samples") / f"{layout}.pdf"
-        res = convert_pdf(pdf)
-        truth = Invoice.model_validate_json(
-            (TRUTH / f"{invoice_id}.json").read_text(encoding="utf-8")).model_dump(mode="json")
-        correct, total, wrong = compare(truth, res.data)
+    for layout in LAYOUTS:
+        ex = next(e for e in examples if e.layout == layout)      # first one, not cherry-picked
+        pdf = find_pdf(ex.id)
+        r = extract(ex, DEFAULT_MODEL)              # cached by the dev run: no API call
+        outcome = check(r, OUT / f"{layout}.xml")   # schema + arithmetic -> XML
+        run_kosit({ex.id: outcome}, Path("data/runs/showcase_reports"))
+        data = normalize(r.data) if r.data else {}
+        truth = ex.truth.model_dump(mode="json")
+        correct, total, wrong = compare(truth, data)
+        xml = outcome.xml.read_bytes() if outcome.xml and outcome.xml.exists() else b""
 
         first_page_png(pdf, OUT / f"{layout}.png")
-        if res.xml:
-            (OUT / f"{layout}.xml").write_bytes(res.xml)
         cards.append({
-            "layout": layout, "stage": res.stage, "latency": res.latency_s,
+            "layout": layout, "id": ex.id, "stage": outcome.stage, "latency": r.latency_s,
             "correct": correct, "total": total, "wrong": wrong,
-            "errors": res.errors, "warnings": res.warnings,
-            "json": json.dumps(res.data, indent=2, ensure_ascii=False),
-            "xml": res.xml.decode("utf-8") if res.xml else "",
+            "errors": outcome.errors, "warnings": [],
+            "json": json.dumps(data, indent=2, ensure_ascii=False, default=str),
+            "xml": xml.decode("utf-8") if xml else "",
         })
-        print(f"{layout}: {res.stage}, {correct}/{total} fields correct")
+        print(f"{layout} ({ex.id}): {outcome.stage}, {correct}/{total} fields correct")
 
     env = Environment(autoescape=True)
     html = env.from_string(TEMPLATE).render(cards=cards, model=DEFAULT_MODEL,
@@ -52,7 +70,6 @@ def main() -> None:
     (OUT / "index.html").write_text(html, encoding="utf-8")
     (OUT / "README.md").write_text(SPACE_README, encoding="utf-8")
     print(f"Wrote {OUT / 'index.html'}")
-
 
 SPACE_README = """---
 title: Rechnung2X
@@ -74,7 +91,8 @@ header{background:#1e3a5f;color:#fff;padding:32px 24px}
 header h1{margin:0 0 6px;font-size:28px}
 header p{margin:0;max-width:820px;color:#d6e2f0}
 main{max-width:1100px;margin:0 auto;padding:24px}
-.pipeline{background:#fff;border-radius:8px;padding:14px 18px;margin-bottom:24px;font-size:14px}
+.box{background:#fff;border-radius:8px;padding:14px 18px;margin-bottom:24px;font-size:14px}
+.box h2{font-size:18px;margin:0 0 8px}
 .card{background:#fff;border-radius:8px;padding:20px;margin-bottom:24px;display:grid;grid-template-columns:340px 1fr;gap:24px}
 .card img{width:100%;border:1px solid #dde3ea;border-radius:4px}
 .badge{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;font-size:13px}
@@ -90,20 +108,32 @@ footer{text-align:center;padding:24px;font-size:13px;color:#52606d}
 </style></head><body>
 <header>
   <h1>Rechnung2X</h1>
-  <p>German PDF invoices converted to EN 16931 / XRechnung e-invoices with an LLM,
-  each result checked by the official KoSIT validator and compared field by field
-  with the known correct values.</p>
+  <p>German PDF invoices converted to EN 16931 / XRechnung 3.0 e-invoices with an LLM,
+  checked by the official KoSIT validator, and compared field by field with the known
+  correct values. Main finding: <b>valid is not correct</b>.</p>
 </header>
 <main>
-  <div class="pipeline"><b>Pipeline:</b> PDF → text ({{ text_method }}) → {{ model }} →
+  <div class="box"><h2>Evaluation ({{ model }}, 60 test invoices per row)</h2>
+  <table>
+    <tr><th>layouts</th><th>KoSIT accepted</th><th>field accuracy</th><th>fully correct</th><th>silent errors</th></tr>
+    <tr><td>seen during development</td><td>90%</td><td>94.7%</td><td>50%</td><td>40%</td></tr>
+    <tr><td>held out (never seen)</td><td>90%</td><td>97.6%</td><td><b>20%</b></td><td><b>70%</b></td></tr>
+  </table>
+  <p class="note">Silent error = accepted by the validator, but at least one field wrong.
+  On unseen layouts, 78% of the invoices KoSIT accepts contain a wrong field. A second model
+  as a checker catches 62 of 66 silent errors.
+  <a href="{{ github }}/blob/main/REPORT.md">Read the one-page report</a>.</p></div>
+
+  <div class="box"><b>Pipeline:</b> PDF → text ({{ text_method }}) → {{ model }} →
   normalisation → schema &amp; arithmetic checks → XRechnung 3.0 (UBL) → KoSIT validator 1.6.3.
-  <br><span class="note">Results below are real outputs of the pipeline on three synthetic
-  invoices (fake companies and data), one per layout. Not a compliance product.</span></div>
+  <br><span class="note">The examples below are the first invoice of each layout in the
+  development split, not selected by result. Synthetic data: fake companies and people.
+  Not a compliance product.</span></div>
 
   {% for c in cards %}
   <section class="card">
     <div><img src="{{ c.layout }}.png" alt="{{ c.layout }} invoice">
-      <p class="note">Layout: <b>{{ c.layout }}</b></p></div>
+      <p class="note">Layout: <b>{{ c.layout }}</b> · {{ c.id }}</p></div>
     <div>
       {% if c.stage == "accepted" %}<span class="badge ok">Valid XRechnung (KoSIT: accepted)</span>
       {% else %}<span class="badge bad">{{ c.stage }}</span>{% endif %}
