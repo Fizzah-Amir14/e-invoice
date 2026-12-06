@@ -54,6 +54,35 @@ KoSIT) gets ONE second attempt. Feedback = its previous JSON + the validator mes
 plus the instruction to copy printed values and not change a value only to pass a check.
 Ground truth is never used. Repair prompt v1, developed on dev only, then frozen.
 
+Outcomes of a repair that KoSIT accepts:
+- fixed: every scored field correct
+- pre-existing: wrong, but only in fields that were already wrong in attempt 1
+  (errors no validator can see; the repair did not cause them)
+- introduced: the repair made a correct field wrong (fudging to pass a check)
+
+| split | model | failed | fixed | pre-existing | introduced | still failing |
+|---|---|---|---|---|---|---|
+| dev | 20b | 8 | 1 | 0 | 0 | 7 |
+| dev | 120b | 2 | 1 | 0 | 0 | 1 |
+| test_seen | 20b | 19 | 3 | 3 | 0 | 13 |
+| test_seen | 120b | 6 | 2 | 1 | 0 | 3 |
+| test_heldout | both | (incomplete: daily token limit) | | | | |
+
+On test_seen, repair rescues 9 of 25 failed invoices; 5 are correct, 4 carry errors
+from attempt 1 (seller.contact.name x3, seller.contact.email, buyer.vat_id). It never
+made a correct field wrong. Rescued invoices are wrong 4/9 times, the same rate as
+first-attempt accepted invoices (120b: 24/54): repair adds throughput without lowering
+quality, but cannot see validator-invisible errors -> combine it with agreement.
+
+What the repairs did on dev (scripts/repair_diff.py):
+- Ignored the feedback: 2 of 8 20b repairs returned exactly the same answer.
+- Real fix: dev_0013, a dropped IBAN digit restored (but a new VAT error introduced).
+- Fudging, observed once: dev_0011 was rejected for BR-E-09; the model changed five
+  printed 7% VAT rates to 0% and the tax amount to 0 to satisfy the rule, despite the
+  instruction. Caught by a schema check. Did not occur on test_seen.
+
+Next step (not done): translate KoSIT BT codes into JSON field names in the feedback.
+
 ### dev (20 invoices per model)
 | model | failed | fixed | hidden | still failing |
 |---|---|---|---|---|
