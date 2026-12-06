@@ -4,6 +4,18 @@ Running record of results, in the order they were produced. Test splits were nev
 used for tuning; the only change made after looking at test is agreement v1 -> v2
 (a field-selection bug, documented below).
 
+## Seen vs held-out layouts (gpt-oss-120b, pymupdf, prompt v4)
+| | test_seen | test_heldout |
+|---|---|---|
+| KoSIT accepted | 0.90 | 0.90 |
+| fully automated | 0.48 | 0.20 |
+| silent errors | 0.40 | 0.70 |
+| field accuracy | 0.947 | 0.976 |
+
+Standard metrics (validity, field accuracy) show no generalisation gap; invoice-level
+correctness drops from 48% to 20%. gpt-oss-20b on test_heldout: KoSIT 0.683,
+automated 0.133, silent 0.55, field accuracy 0.971.
+
 ## Agreement check (primary gpt-oss-120b, checker gpt-oss-20b, pymupdf, prompt v4)
 
 Rule, fixed before measuring: auto-approve only if KoSIT accepts the primary's XML
@@ -18,16 +30,16 @@ AND both models extract the same value for every scored schema field.
 
 v2: 21 of 24 silent errors caught; 18 correct invoices sent to review.
 
-### test_heldout (47 of 60 invoices; 120b run incomplete, daily token limit)
+### test_heldout (60 invoices)
 | | auto-approved | correct | silent errors |
 |---|---|---|---|
-| 120b alone | 42/47 | 9 | 33 |
-| agreement v1 | 1/47 | 1 | 0 |
-| agreement v2 | 3/47 | 2 | 1 |
+| 120b alone | 54/60 | 12 | 42 |
+| agreement v2 | 4/60 | 3 | 1 |
 
-v2: 32 of 33 silent errors caught; 7 correct invoices sent to review.
-On unseen layouts the models disagree on 44 of 47 invoices: the signal detects the
-distribution shift and stops trusting the output. Sample too small for percentages.
+v2: 41 of 42 silent errors caught; 9 correct invoices sent to review.
+On unseen layouts the models disagree on 56 of 60 invoices: the signal detects the
+distribution shift and stops trusting the output. (v1, measured on 47/60 before the
+run was complete: 1/47 auto-approved.)
 
 ### Bug: agreement v1 -> v2
 v1 compared every field either model produced, including fields outside the schema
@@ -43,11 +55,14 @@ test_seen: v1 caught it only because of a spurious disagreement on an invented f
 - Wrong field: an email address as buyer.name; DIN 5008 sender line copied into street.
 - Invented values: 20b returns "N/A" for missing phone/email.
 - 20b puts the company name in seller.contact.name (erp layout, label "Sachbearbeiter").
-- Letter layout: models pick different emails for seller.electronic_address (28/47).
+- Letter layout: models pick different emails for seller.electronic_address
+  (38 of 60 held-out invoices disagree on it).
 - 20b on letter: 9 invalid IBAN checksums (all caught by validation, none silent).
 - C62 vs H87: the PDFs distinguish them ("Einh." vs "Stk." in 42/60 test_seen PDFs),
   so unit_code disagreements are real model errors, not a ground-truth ambiguity.
 
 ## Headline
-Valid XML is not a correct invoice: on held-out layouts, 33 of the 42 invoices KoSIT
-accepted contained at least one wrong field, despite ~97% field accuracy.
+Valid XML is not a correct invoice: on held-out layouts, 42 of the 54 invoices KoSIT
+accepted (78%) contained at least one wrong field, despite 97.6% field accuracy.
+A second model as checker catches 41 of those 42, at the cost of sending almost every
+held-out invoice to human review.

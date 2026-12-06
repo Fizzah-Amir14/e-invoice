@@ -135,6 +135,8 @@ def extract_from_text(text: str, model: str, cache_key: str,
             raw, tokens_in, tokens_out = call_llm(model, system, user)
             latency = time.perf_counter() - start
             break
+        except (ImportError, KeyError):             # missing package or API key: retrying can't help
+            raise
         except Exception as e:                      # rate limits, overload, timeouts
             if "per day" in str(e):                 # daily quota: retrying today is pointless
                 raise
