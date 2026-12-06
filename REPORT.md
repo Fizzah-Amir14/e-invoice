@@ -32,9 +32,9 @@ scored fields per invoice, 97% field accuracy still compounds into mostly-wrong 
 **2. Validators check what is there, not what is missing.** The most frequent silent errors
 are optional fields the model left out (payment terms, buyer VAT ID, delivery date) or the
 wrong one of several similar values (e-mail addresses, customer number instead of PO number).
-<<OMISSIONS_120B>> 39 of 66 silent-error invoices have exactly one wrong field; fixing
-three fields would make up to 31 more invoices fully correct (35% -> 61% across both test
-splits, upper bound).
+<<OMISSIONS_120B>>49 of 117 wrong fields (42%) are omissions: the value is printed on the invoice, but the
+model returned nothing. For gpt-oss-20b it is 23 of 82 (28%); the smaller model more often
+fills in a wrong value instead.
 
 **3. A second model is a usable confidence signal.** Auto-approve only if KoSIT accepts the
 XML *and* an independent checker model (gpt-oss-20b) extracts the same value for every field.
