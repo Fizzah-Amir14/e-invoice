@@ -1,9 +1,11 @@
 """Did the repair loop help, or did it hide errors?
 
 For every invoice that failed validation on the first attempt:
-  fixed    accepted after repair, every scored field correct     -> real benefit
-  hidden   accepted after repair, at least one field wrong      -> HARM: a caught error became silent
-  failing  still rejected                                       -> human review, as before
+  fixed       accepted after repair, every scored field correct
+  pre-existing accepted, but wrong in a field that was ALREADY wrong in attempt 1
+              (an error the validator cannot see; repair did not cause it)
+  introduced  accepted, and repair made a CORRECT field wrong (real harm: fudging)
+  failing     still rejected -> human review, as before
 
 Usage:  python -m src.repair_report --split dev --model openai/gpt-oss-120b
 """
@@ -20,12 +22,27 @@ from src.extract import cache_path, version_tag
 from src.metrics import compare
 from src.normalize import normalize
 
-KINDS = ["fixed", "hidden", "failing", "not_run"]
+KINDS = ["fixed", "pre-existing", "introduced", "failing"]
 
 
 def truth_dict(ex) -> dict:
     t = ex.truth
     return t.model_dump(mode="json") if hasattr(t, "model_dump") else t
+
+
+def wrong_fields(truth: dict, data) -> set[str]:
+    if not data:
+        return {"(no data)"}
+    try:
+        _, _, wrong = compare(truth, normalize(data))
+    except Exception:
+        return {"(unreadable)"}
+    return {w[0] if isinstance(w, (tuple, list)) else w for w in wrong}
+
+
+def load_data(model: str, key: str, text: str):
+    path = cache_path(model, key, text)
+    return json.loads(path.read_text(encoding="utf-8"))["data"] if path.exists() else None
 
 
 def category(first_stage: str, detail: str) -> str:
@@ -37,8 +54,8 @@ def category(first_stage: str, detail: str) -> str:
         return "no json"
     if "iban" in d:
         return "iban checksum"
-    if "bt-1" in d or "sum of vat" in d:
-        return "totals"
+    if "bt-1" in d or "sum of vat" in d or "tax amount" in d:
+        return "totals / vat"
     if "line" in d:
         return "lines"
     return "other"
@@ -63,36 +80,45 @@ def main() -> None:
 
     kinds = Counter()
     by_category: dict[str, Counter] = defaultdict(Counter)
-    hidden_fields = Counter()
+    field_counts = {"pre-existing": Counter(), "introduced": Counter()}
 
     for r in rows:
         if r["repair_stage"] == "not_run":
-            kind = "not_run"
-        elif r["repair_stage"] != "accepted":
+            kinds["not_run"] += 1
+            continue
+        if r["repair_stage"] != "accepted":
             kind = "failing"
         else:
-            cache = cache_path(args.model, f"{r['id']}__repair1", args.text)
-            data = json.loads(cache.read_text(encoding="utf-8"))["data"]
-            _, _, wrong = compare(truth_dict(examples[r["id"]]), normalize(data))
-            kind = "hidden" if wrong else "fixed"
-            for w in wrong:
-                hidden_fields[w[0] if isinstance(w, (tuple, list)) else w] += 1
+            truth = truth_dict(examples[r["id"]])
+            after = wrong_fields(truth, load_data(args.model, f"{r['id']}__repair1", args.text))
+            before = wrong_fields(truth, load_data(args.model, r["id"], args.text))
+            introduced = after - before
+            if not after:
+                kind = "fixed"
+            elif introduced:
+                kind = "introduced"
+                field_counts["introduced"].update(introduced)
+            else:
+                kind = "pre-existing"
+                field_counts["pre-existing"].update(after)
         kinds[kind] += 1
         by_category[category(r["first_stage"], r["first_detail"])][kind] += 1
 
-    print(f"{args.split}, {args.model}: {len(rows)} invoices failed validation on the first attempt\n")
-    print(f"  fixed    (accepted, all fields correct)        {kinds['fixed']}")
-    print(f"  hidden   (accepted but wrong: caught -> silent) {kinds['hidden']}")
-    print(f"  failing  (still rejected -> review)            {kinds['failing']}")
-    if kinds["not_run"]:
-        print(f"  not run  (daily limit)                        {kinds['not_run']}")
+    done = len(rows) - kinds["not_run"]
+    print(f"{args.split}, {args.model}: {len(rows)} invoices failed validation on the first attempt"
+          + (f" ({kinds['not_run']} not run yet: daily limit)" if kinds["not_run"] else ""))
+    print(f"\n  fixed         accepted, all fields correct                    {kinds['fixed']}")
+    print(f"  pre-existing  accepted, wrong field already wrong in attempt 1  {kinds['pre-existing']}")
+    print(f"  introduced    accepted, repair made a correct field wrong      {kinds['introduced']}")
+    print(f"  failing       still rejected -> review                        {kinds['failing']}")
+    print(f"  (of {done} repaired)")
 
-    print("\n  by type of first failure:   fixed  hidden  failing")
+    print("\n  by type of first failure:   fixed  pre-ex  introd  failing")
     for cat, c in sorted(by_category.items()):
-        print(f"    {cat:<24} {c['fixed']:>5}  {c['hidden']:>6}  {c['failing']:>7}")
-    if hidden_fields:
-        print("\n  wrong fields in 'hidden' repairs:",
-              ", ".join(f"{k} ({v})" for k, v in hidden_fields.most_common(8)))
+        print(f"    {cat:<24} {c['fixed']:>5}  {c['pre-existing']:>6}  {c['introduced']:>6}  {c['failing']:>7}")
+    for name, counts in field_counts.items():
+        if counts:
+            print(f"\n  wrong fields ({name}):", ", ".join(f"{k} ({v})" for k, v in counts.most_common(8)))
 
 
 if __name__ == "__main__":
