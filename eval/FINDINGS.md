@@ -66,13 +66,15 @@ Outcomes of a repair that KoSIT accepts:
 | dev | 120b | 2 | 1 | 0 | 0 | 1 |
 | test_seen | 20b | 19 | 3 | 3 | 0 | 13 |
 | test_seen | 120b | 6 | 2 | 1 | 0 | 3 |
-| test_heldout | both | (incomplete: daily token limit) | | | | |
+| test_heldout | 20b | 19 | 0 | 5 | 0 | 14 |
+| test_heldout | 120b | 6 | 1 | 1 | 0 | 4 |
 
-On test_seen, repair rescues 9 of 25 failed invoices; 5 are correct, 4 carry errors
-from attempt 1 (seller.contact.name x3, seller.contact.email, buyer.vat_id). It never
-made a correct field wrong. Rescued invoices are wrong 4/9 times, the same rate as
-first-attempt accepted invoices (120b: 24/54): repair adds throughput without lowering
-quality, but cannot see validator-invisible errors -> combine it with agreement.
+Across both test splits, repair got 16 of 50 failed invoices accepted by KoSIT; only 6
+were correct. The other 10 carried errors from attempt 1 in fields no validator checks
+(e-mail addresses, buyer VAT ID, names, addresses, payment terms). Repair never made a
+correct field wrong, but on held-out layouts it fixed 1 of 25 invoices and moved 6 from
+human review to silent errors. On its own, repair converts caught errors into silent
+ones; it is only safe together with the agreement check.
 
 What the repairs did on dev (scripts/repair_diff.py):
 - Ignored the feedback: 2 of 8 20b repairs returned exactly the same answer.
