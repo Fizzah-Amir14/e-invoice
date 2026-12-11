@@ -1,0 +1,25 @@
+# Secrets must never end up in the image
+.env
+.env.*
+!.env.example
+
+# Local environments, caches and tooling
+.git
+.github
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.vscode
+.idea
+*.log
+
+# Large or generated local data (the image fetches its own validator)
+validator
+data
+showcase
+eval/runs
