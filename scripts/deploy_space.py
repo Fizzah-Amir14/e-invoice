@@ -10,7 +10,8 @@ from huggingface_hub import HfApi
 
 load_dotenv()
 
-FILES = ["app.py", "Dockerfile", "start.sh", "requirements-space.txt"]
+FILES = ["app.py", "Dockerfile", "start.sh", "requirements-space.txt",
+         "scripts/fetch_validator.sh"]
 PATTERNS = FILES + ["src/*.py", "src/templates/*.html", "demo/samples/*.pdf"]
 
 

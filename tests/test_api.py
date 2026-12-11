@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 import src.api as api
@@ -14,8 +15,21 @@ def fake_result(stage="accepted"):
                            xml=b"<Invoice/>" if stage == "accepted" else None)
 
 
-def test_health():
-    assert client.get("/health").json() == {"status": "ok"}
+@pytest.fixture(autouse=True)
+def groq_key(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+
+def test_health(monkeypatch):
+    monkeypatch.setattr(api, "daemon_available", lambda: False)
+    assert client.get("/health").json() == {"status": "ok", "validator": False,
+                                            "llm_configured": True}
+
+
+def test_missing_llm_key_returns_503(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY")
+    r = client.post("/convert", files={"file": ("a.pdf", PDF, "application/pdf")})
+    assert r.status_code == 503 and "GROQ_API_KEY" in r.json()["detail"]
 
 
 def test_rejects_non_pdf():

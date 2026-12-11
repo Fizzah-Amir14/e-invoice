@@ -1,0 +1,26 @@
+# docker compose up api          -> REST API on http://localhost:8000/docs
+# docker compose --profile demo up demo  -> Gradio demo on http://localhost:7860
+# Put GROQ_API_KEY in .env first (see .env.example).
+services:
+  api:
+    build: .
+    image: rechnung2x:latest
+    environment:
+      APP_MODE: api
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  demo:
+    image: rechnung2x:latest
+    profiles: ["demo"]
+    environment:
+      APP_MODE: demo
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "7860:7860"

@@ -1,5 +1,9 @@
 # Rechnung2X
 [![tests](https://github.com/Fizzah-Amir14/e-invoice/actions/workflows/tests.yml/badge.svg)](https://github.com/Fizzah-Amir14/e-invoice/actions/workflows/tests.yml)
+![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
+![Docker](https://img.shields.io/badge/run-Docker-2496ED)
+![XRechnung 3.0](https://img.shields.io/badge/XRechnung-3.0-lightgrey)
 
 German PDF invoice -> **EN 16931 / XRechnung 3.0** UBL e-invoice with an LLM, validated by the
 official **KoSIT** validator, and an evaluation that asks the question validators can't answer:
@@ -7,6 +11,7 @@ official **KoSIT** validator, and an evaluation that asks the question validator
 
 **Showcase:** [huggingface.co/spaces/fizzahamir-14/rechnung2x](https://huggingface.co/spaces/fizzahamir-14/rechnung2x)
 · **Write-up:** [REPORT.md](REPORT.md)
+· **Run it:** `docker compose up api` ([details](#run-with-docker))
 
 ## Key results (gpt-oss-120b, 60 invoices per split)
 | layouts | KoSIT accepted | field accuracy | fully correct | silent errors |
@@ -22,12 +27,22 @@ official **KoSIT** validator, and an evaluation that asks the question validator
 Full comparison of both models: [eval/comparison.md](eval/comparison.md).
 
 ## How it works
-```text
-PDF -> text (PyMuPDF) -> LLM JSON (Groq, gpt-oss) -> normalise (German numbers, dates)
-    -> Pydantic schema (arithmetic + IBAN checks) -> UBL XRechnung 3.0 -> KoSIT validator
-    -> [optional] repair: one retry with the validator's messages
-    -> [optional] agreement: auto-approve only if a second model extracts the same fields
+```mermaid
+flowchart LR
+    A[PDF invoice] --> B[Text<br/>PyMuPDF]
+    B --> C[LLM JSON<br/>Groq gpt-oss]
+    C --> D[Normalise<br/>German numbers, dates]
+    D --> E{Pydantic schema<br/>arithmetic + IBAN}
+    E -->|valid| F[UBL XRechnung 3.0]
+    E -->|invalid| R[Human review]
+    F --> G{KoSIT validator}
+    G -->|rejected| H[Repair: one retry<br/>with validator messages]
+    H --> C
+    G -->|accepted| I{Agreement:<br/>second model matches?}
+    I -->|yes| J[Auto-approve]
+    I -->|no| R
 ```
+Repair and agreement are optional stages; the evaluation reports results with and without them.
 
 ## Evaluation design
 - Synthetic invoices with exact ground truth, six layouts; **letter** and **freelancer** are held
@@ -42,8 +57,9 @@ PDF -> text (PyMuPDF) -> LLM JSON (Groq, gpt-oss) -> normalise (German numbers, 
   documented with both versions in [eval/FINDINGS.md](eval/FINDINGS.md).
 
 ## Quick start
-Requires Python 3.13, Java 17 and the KoSIT validator 1.6.3 with the XRechnung configuration
-unpacked into `validator/` (not in the repo).
+Requires Python 3.13, Java 17+ and the KoSIT validator 1.6.3 with the XRechnung configuration
+in `validator/` (not in the repo): `bash scripts/fetch_validator.sh` downloads both. Or skip all
+of this and [run with Docker](#run-with-docker).
 
 ```powershell
 python -m venv .venv
@@ -68,6 +84,31 @@ REST API:
 python -m uvicorn src.api:app --port 8000      # docs at http://localhost:8000/docs
 ```
 
+## Run with Docker
+The image bundles Python, Java and the official KoSIT validator (downloaded and
+checksum-verified at build time), so nothing else needs installing.
+
+```bash
+cp .env.example .env              # add your GROQ_API_KEY
+docker compose up --build api     # REST API: http://localhost:8000/docs
+docker compose --profile demo up demo   # Gradio demo: http://localhost:7860
+```
+
+```bash
+curl http://localhost:8000/health
+# {"status":"ok","validator":true,"llm_configured":true}
+
+curl -F "file=@demo/samples/classic.pdf" http://localhost:8000/convert.xml -o xrechnung.xml
+```
+
+| endpoint | returns |
+|---|---|
+| `GET /health` | app status, KoSIT daemon status, whether an LLM key is set |
+| `POST /convert` | stage, extracted fields, validator errors/warnings, XML |
+| `POST /convert.xml` | XRechnung XML only; `422` if KoSIT rejects it |
+
+One image serves both: `APP_MODE=api` or `APP_MODE=demo` (the Hugging Face Space uses the demo).
+
 ## Repository
 | path | what |
 |---|---|
@@ -79,7 +120,8 @@ python -m uvicorn src.api:app --port 8000      # docs at http://localhost:8000/d
 | `scripts/` | comparison table, error analysis, diagnostics |
 | `eval/` | findings log, comparison, error analysis |
 
-Tests run in CI on every push; tests that need the KoSIT validator are skipped there.
+CI runs on every push: the full test suite against a live KoSIT validator daemon, plus a
+Docker build with a smoke test of the running API container.
 
 ## Limitations
 Synthetic data only, six layouts, no scans, 60 invoices per test split. Details and next steps
